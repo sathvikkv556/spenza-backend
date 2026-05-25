@@ -1,0 +1,74 @@
+// apps/backend/prisma/schema.prisma
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id            String         @id @default(uuid())
+  email         String         @unique
+  passwordHash  String
+  subscriptions Subscription[]
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+}
+
+model Subscription {
+  id           String         @id @default(uuid())
+  userId       String
+  user         User           @relation(fields: [userId], references: [id])
+  targetUrl    String
+  secret       String         @default(uuid())
+  topic        String
+  status       Status         @default(ACTIVE)
+  events       WebhookEvent[]
+  createdAt    DateTime       @default(now())
+  updatedAt    DateTime       @updatedAt
+
+  @@index([topic])
+}
+
+model WebhookEvent {
+  id             String            @id @default(uuid())
+  subscriptionId String
+  subscription   Subscription      @relation(fields: [subscriptionId], references: [id], onDelete: Cascade)
+  payload        Json
+  headers        Json
+  status         EventStatus       @default(PENDING)
+  attempts       DeliveryAttempt[]
+  createdAt      DateTime          @default(now())
+  updatedAt      DateTime          @updatedAt
+
+  @@index([subscriptionId])
+  @@index([status])
+}
+
+model DeliveryAttempt {
+  id             String       @id @default(uuid())
+  eventId        String
+  event          WebhookEvent @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  responseStatus Int?
+  responseBody   String?
+  attemptNumber  Int
+  error          String?
+  timestamp      DateTime     @default(now())
+
+  @@index([eventId])
+}
+
+enum Status {
+  ACTIVE
+  INACTIVE
+}
+
+enum EventStatus {
+  PENDING
+  DELIVERED
+  FAILED
+  RETRYING
+}
